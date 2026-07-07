@@ -233,6 +233,12 @@ function manualChunks(id: string): string | undefined {
   // out of boot.
   if (id.includes("@duckdb/duckdb-wasm")) return "duckdb";
   if (id.includes("apache-arrow")) return "duckdb";
+  // Recharts (+ its d3-* deps) only load when the Data Dashboard panel mounts;
+  // keep them in their own lazy chunk out of the offline-critical boot graph.
+  if (id.includes("node_modules/recharts")) return "charts";
+  if (id.includes("node_modules/d3-") || id.includes("node_modules/victory-vendor")) {
+    return "charts";
+  }
   // PGlite + the ~18.8 MB PostGIS extension only load when the user picks the
   // PostGIS SQL engine; keep them in their own lazily-fetched chunk.
   if (id.includes("@electric-sql/pglite")) return "pglite";
