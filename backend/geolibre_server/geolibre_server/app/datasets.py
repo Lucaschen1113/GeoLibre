@@ -190,3 +190,107 @@ def table_schema(request: TableRequest) -> dict[str, Any]:
         "columns": columns,
         "stats": stats,
     }
+
+
+class ChartFilter(BaseModel):
+    column: str
+    op: str
+    value: Any
+
+
+class ChartQuery(BaseModel):
+    connection: Optional[str] = None
+    schema: str
+    table: str
+    dimension: Optional[str] = None
+    measure: Optional[str] = None
+    aggregation: str = "count"
+    filters: list[ChartFilter] = []
+    order_by: Optional[str] = None  # "dimension" | "measure"
+    limit: int = 1000
+
+
+def build_chart_sql(
+    *,
+    schema: str,
+    table: str,
+    dimension: Optional[str],
+    measure: Optional[str],
+    aggregation: str,
+    filters: list[dict[str, Any]],
+    order_by: Optional[str],
+    limit: int,
+    valid_columns: set[str],
+) -> tuple[str, list[Any]]:
+    agg = aggregation.lower()
+    if agg not in _AGGREGATIONS:
+        raise ValueError(f"Invalid aggregation: {aggregation!r}")
+    ref = f"pg.{_quote_ident(schema)}.{_quote_ident(table)}"
+
+    def col(name: str) -> str:
+        if name not in valid_columns:
+            raise ValueError(f"Unknown column: {name!r}")
+        return _quote_ident(name)
+
+    select_parts: list[str] = []
+    group_parts: list[str] = []
+    if dimension:
+        dim = col(dimension)
+        select_parts.append(f"{dim} AS dimension")
+        group_parts.append(dim)
+    if agg == "count":
+        select_parts.append("COUNT(*) AS measure")
+    else:
+        if not measure:
+            raise ValueError(f"{agg} requires a measure column")
+        select_parts.append(f"{agg.upper()}({col(measure)}) AS measure")
+
+    sql = f"SELECT {', '.join(select_parts)} FROM {ref}"
+    params: list[Any] = []
+    where_parts: list[str] = []
+    for flt in filters:
+        column = col(flt["column"])
+        if flt["op"] not in _FILTER_OPS:
+            raise ValueError(f"Invalid operator: {flt['op']!r}")
+        where_parts.append(f"{column} {flt['op']} ?")
+        params.append(flt["value"])
+    if where_parts:
+        sql += " WHERE " + " AND ".join(where_parts)
+    if group_parts:
+        sql += " GROUP BY " + ", ".join(group_parts)
+    if order_by == "dimension" and dimension:
+        sql += " ORDER BY dimension"
+    elif order_by == "measure":
+        sql += " ORDER BY measure DESC"
+    sql += f" LIMIT {max(1, min(int(limit), _MAX_QUERY_ROWS))}"
+    return sql, params
+
+
+@router.post("/query")
+def query_dataset(query: ChartQuery) -> dict[str, Any]:
+    _validate_ident(query.schema)
+    _validate_ident(query.table)
+    dsn = _resolve_dsn(query.connection)
+    with _LOCK:
+        con = _attach(dsn)
+        valid = {c["name"] for c in _table_columns(con, query.schema, query.table)}
+        if not valid:
+            raise HTTPException(status_code=404, detail="Table not found.")
+        try:
+            sql, params = build_chart_sql(
+                schema=query.schema,
+                table=query.table,
+                dimension=query.dimension,
+                measure=query.measure,
+                aggregation=query.aggregation,
+                filters=[f.model_dump() for f in query.filters],
+                order_by=query.order_by,
+                limit=query.limit,
+                valid_columns=valid,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        cursor = con.execute(sql, params)
+        columns = [desc[0] for desc in cursor.description]
+        rows = [dict(zip(columns, row)) for row in cursor.fetchall()]
+    return {"columns": columns, "rows": rows}
