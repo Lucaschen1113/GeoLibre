@@ -1001,6 +1001,49 @@ export interface DashboardWidget {
   valueField?: string;
 }
 
+/** The chart a {@link DataChartWidget} draws in the standalone Data Dashboard. */
+export type DataChartType = "pie" | "bar" | "line" | "area";
+/** How a Data Dashboard chart reduces its dimension groups. */
+export type DataChartAggregation = "count" | "sum" | "avg" | "min" | "max";
+
+/** Optional visual styling for a {@link DataChartWidget}. */
+export interface DataChartStyle {
+  /** Base hex color for the series (pie derives a palette instead). */
+  baseColor?: string;
+  showLegend?: boolean;
+  showGrid?: boolean;
+}
+
+/**
+ * One chart in the standalone Data Dashboard, bound to a PostgreSQL table
+ * queried through the sidecar's DuckDB engine. It references a saved connection
+ * by `connectionId` (or the "server" sentinel) plus `schema`/`table`; the
+ * connection string / password is NOT stored here (or in the project file) — it
+ * lives only in the desktop localStorage registry or the server env.
+ */
+export interface DataChartWidget {
+  /** Stable id, unique within the project (React key and store key). */
+  id: string;
+  /** Saved-connection id, or "server" for the sidecar-configured DB. Never a password. */
+  connectionId: string;
+  /** Postgres schema (e.g. "public"). */
+  schema: string;
+  /** Postgres table name. */
+  table: string;
+  /** The chart to draw. */
+  type: DataChartType;
+  /** Optional custom title; the card derives one from the table if absent. */
+  title?: string;
+  /** Dimension (category / X-axis) column. */
+  dimension?: string;
+  /** Measure column reduced by `aggregation` (ignored for `count`). */
+  measure?: string;
+  /** Aggregation over the dimension groups (default `count`). */
+  aggregation: DataChartAggregation;
+  /** Optional visual styling. */
+  style?: DataChartStyle;
+}
+
 export interface GeoLibreProject {
   version: string;
   name: string;
@@ -1023,6 +1066,8 @@ export interface GeoLibreProject {
   widgets?: DashboardWidget[];
   /** Number of columns in the Dashboard widget grid; omitted when default. */
   dashboardColumns?: number;
+  /** Saved standalone Data Dashboard charts (Postgres via DuckDB). No secrets. */
+  dataCharts?: DataChartWidget[];
   /**
    * Multi-map grid layout; omitted (single 1x1 pane) for default projects so
    * legacy readers and single-map files are unaffected.

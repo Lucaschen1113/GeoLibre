@@ -37,6 +37,7 @@ import {
   type CollaborationPresence,
   type CollaborationState,
   type DashboardWidget,
+  type DataChartWidget,
   type GeoLibreLayer,
   type GeoLibreProject,
   type LayerGroup,
@@ -152,6 +153,8 @@ export interface AppState {
   widgets: DashboardWidget[];
   /** Number of columns in the Dashboard widget grid. */
   dashboardColumns: number;
+  /** Saved standalone Data Dashboard charts (Postgres via DuckDB). No secrets. */
+  dataCharts: DataChartWidget[];
   /**
    * Multi-map grid layout (issue: split/grid view). A 1x1 grid is the normal
    * single-map workspace. `rows * cols` panes are shown; pane 0 is the primary
@@ -201,6 +204,7 @@ export interface AppState {
     assistantOpen: boolean;
     attributeTableOpen: boolean;
     dashboardOpen: boolean;
+    dataDashboardOpen: boolean;
     storymapPanelOpen: boolean;
     storymapPresenting: boolean;
     // True when the active presentation was launched from the editor, so exiting
@@ -288,6 +292,14 @@ export interface AppState {
   setAssistantOpen: (open: boolean) => void;
   setAttributeTableOpen: (open: boolean) => void;
   setDashboardOpen: (open: boolean) => void;
+  /** Open/close the standalone Data Dashboard panel. */
+  setDataDashboardOpen: (open: boolean) => void;
+  /** Append a new Data Dashboard chart. */
+  addDataChart: (widget: DataChartWidget) => void;
+  /** Patch an existing Data Dashboard chart by id (no-op if absent). */
+  updateDataChart: (id: string, patch: Partial<Omit<DataChartWidget, "id">>) => void;
+  /** Remove a Data Dashboard chart by id. */
+  removeDataChart: (id: string) => void;
   setStorymapPanelOpen: (open: boolean) => void;
   setStorymapPresenting: (
     presenting: boolean,
@@ -574,6 +586,7 @@ export const useAppStore = create<AppState>()(
       storymap: null,
       models: [],
       widgets: [],
+      dataCharts: [],
       dashboardColumns: DEFAULT_DASHBOARD_COLUMNS,
       mapLayout: { ...DEFAULT_MAP_GRID_LAYOUT },
       secondaryMapViews: [],
@@ -604,6 +617,7 @@ export const useAppStore = create<AppState>()(
         assistantOpen: false,
         attributeTableOpen: false,
         dashboardOpen: false,
+        dataDashboardOpen: false,
         storymapPanelOpen: false,
         storymapPresenting: false,
         storymapReturnToEditor: false,
@@ -811,6 +825,28 @@ export const useAppStore = create<AppState>()(
         set((s) => ({ ui: { ...s.ui, attributeTableOpen: open } })),
       setDashboardOpen: (open) =>
         set((s) => ({ ui: { ...s.ui, dashboardOpen: open } })),
+      setDataDashboardOpen: (open) =>
+        set((s) => ({ ui: { ...s.ui, dataDashboardOpen: open } })),
+      addDataChart: (widget) =>
+        set((s) => {
+          if (s.dataCharts.some((w) => w.id === widget.id)) return s;
+          return { dataCharts: [...s.dataCharts, widget], isDirty: true };
+        }),
+      updateDataChart: (id, patch) =>
+        set((s) => {
+          if (!s.dataCharts.some((w) => w.id === id)) return s;
+          return {
+            dataCharts: s.dataCharts.map((w) =>
+              w.id === id ? { ...w, ...patch, id: w.id } : w,
+            ),
+            isDirty: true,
+          };
+        }),
+      removeDataChart: (id) =>
+        set((s) => ({
+          dataCharts: s.dataCharts.filter((w) => w.id !== id),
+          isDirty: true,
+        })),
       setStorymapPanelOpen: (open) =>
         set((s) => ({
           ui: {
