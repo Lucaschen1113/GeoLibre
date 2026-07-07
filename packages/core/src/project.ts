@@ -13,6 +13,10 @@ import {
   type DashboardWidget,
   type DashboardWidgetAggregation,
   type DashboardWidgetType,
+  type DataChartAggregation,
+  type DataChartStyle,
+  type DataChartType,
+  type DataChartWidget,
   type GeoLibreLayer,
   type GeoLibreProject,
   type LayerGroup,
@@ -104,6 +108,7 @@ export function parseProject(json: string): GeoLibreProject {
     normalizeSecondaryMapViews(data.secondaryMapViews),
     { mapView: data.mapView },
   );
+  const dataCharts = normalizeDataCharts(data.dataCharts);
   return {
     version: data.version,
     name: data.name,
@@ -120,6 +125,7 @@ export function parseProject(json: string): GeoLibreProject {
     storymap: normalizeStoryMap(data.storymap) ?? undefined,
     models: normalizeModels(data.models) ?? undefined,
     widgets: normalizeWidgets(data.widgets) ?? undefined,
+    ...(dataCharts.length > 0 ? { dataCharts } : {}),
     ...(data.dashboardColumns === undefined
       ? {}
       : { dashboardColumns: normalizeDashboardColumns(data.dashboardColumns) }),
@@ -667,6 +673,69 @@ export function normalizeWidgets(value: unknown): DashboardWidget[] | null {
   return widgets.length > 0 ? widgets : null;
 }
 
+const DATA_CHART_TYPES: readonly DataChartType[] = ["pie", "bar", "line", "area"];
+const DATA_CHART_AGGREGATIONS: readonly DataChartAggregation[] = [
+  "count",
+  "sum",
+  "avg",
+  "min",
+  "max",
+];
+
+function normalizeDataChartStyle(value: unknown): DataChartStyle | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const raw = value as Partial<DataChartStyle>;
+  const style: DataChartStyle = {};
+  const baseColor = normalizeString(raw.baseColor).trim();
+  if (HEX_COLOR.test(baseColor)) style.baseColor = baseColor;
+  if (typeof raw.showLegend === "boolean") style.showLegend = raw.showLegend;
+  if (typeof raw.showGrid === "boolean") style.showGrid = raw.showGrid;
+  return Object.keys(style).length > 0 ? style : undefined;
+}
+
+/**
+ * Coerce an untrusted (possibly hand-edited) `dataCharts` array into valid
+ * {@link DataChartWidget} records. Drops charts without a usable id, connection
+ * id, schema, table, or recognized chart type, de-duplicates by id, and defaults
+ * an unknown aggregation to `count`. Connection secrets are never stored here —
+ * only the connection id — so this stays safe to round-trip through the project.
+ *
+ * @param value Raw `dataCharts` value from the project JSON.
+ * @returns Normalized charts (empty array when none survive).
+ */
+export function normalizeDataCharts(value: unknown): DataChartWidget[] {
+  if (!Array.isArray(value)) return [];
+  const charts: DataChartWidget[] = [];
+  const seen = new Set<string>();
+  for (const entry of value) {
+    if (!entry || typeof entry !== "object") continue;
+    const candidate = entry as Partial<DataChartWidget>;
+    const id = normalizeString(candidate.id).trim();
+    const connectionId = normalizeString(candidate.connectionId).trim();
+    const schema = normalizeString(candidate.schema).trim();
+    const table = normalizeString(candidate.table).trim();
+    if (!id || !connectionId || !schema || !table || seen.has(id)) continue;
+    const type = candidate.type;
+    if (!type || !DATA_CHART_TYPES.includes(type)) continue;
+    seen.add(id);
+    const aggregation =
+      candidate.aggregation && DATA_CHART_AGGREGATIONS.includes(candidate.aggregation)
+        ? candidate.aggregation
+        : "count";
+    const chart: DataChartWidget = { id, connectionId, schema, table, type, aggregation };
+    const title = normalizeString(candidate.title).trim();
+    if (title) chart.title = title;
+    const dimension = normalizeString(candidate.dimension).trim();
+    if (dimension) chart.dimension = dimension;
+    const measure = normalizeString(candidate.measure).trim();
+    if (measure) chart.measure = measure;
+    const style = normalizeDataChartStyle(candidate.style);
+    if (style) chart.style = style;
+    charts.push(chart);
+  }
+  return charts;
+}
+
 /**
  * Clamp an untrusted dashboard column count into the supported range, falling
  * back to the default for a missing or non-finite value.
@@ -967,6 +1036,7 @@ export function projectFromStore(state: {
   storymap?: StoryMap | null;
   models?: ProcessingModel[] | null;
   widgets?: DashboardWidget[] | null;
+  dataCharts?: DataChartWidget[] | null;
   dashboardColumns?: number;
   mapLayout?: MapGridLayout;
   secondaryMapViews?: SecondaryMapView[];
@@ -982,6 +1052,7 @@ export function projectFromStore(state: {
   const storymap = normalizeStoryMap(state.storymap);
   const models = normalizeModels(state.models);
   const widgets = normalizeWidgets(state.widgets);
+  const dataCharts = normalizeDataCharts(state.dataCharts);
   // Persist a non-default column count only; a default-layout dashboard (or a
   // widget-less project) stays free of the key for legacy readers.
   const dashboardColumns =
@@ -1017,6 +1088,7 @@ export function projectFromStore(state: {
     ...(storymap ? { storymap } : {}),
     ...(models ? { models } : {}),
     ...(widgets ? { widgets } : {}),
+    ...(dataCharts.length > 0 ? { dataCharts } : {}),
     ...(dashboardColumns !== DEFAULT_DASHBOARD_COLUMNS ? { dashboardColumns } : {}),
     ...(persistGrid
       ? {
@@ -1130,6 +1202,7 @@ export function applyProjectToStore(project: GeoLibreProject): {
   storymap: StoryMap | null;
   models: ProcessingModel[];
   widgets: DashboardWidget[];
+  dataCharts: DataChartWidget[];
   dashboardColumns: number;
   mapLayout: MapGridLayout;
   secondaryMapViews: SecondaryMapView[];
@@ -1183,6 +1256,7 @@ export function applyProjectToStore(project: GeoLibreProject): {
     storymap: normalizeStoryMap(project.storymap),
     models: normalizeModels(project.models) ?? [],
     widgets: normalizeWidgets(project.widgets) ?? [],
+    dataCharts: normalizeDataCharts(project.dataCharts),
     dashboardColumns: normalizeDashboardColumns(project.dashboardColumns),
     mapLayout,
     secondaryMapViews,
