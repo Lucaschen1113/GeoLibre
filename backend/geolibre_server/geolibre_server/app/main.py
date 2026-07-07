@@ -22,6 +22,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from .conversion import router as conversion_router
+from .datasets import router as datasets_router
 from .ml import router as ml_router
 from .ml import stop_child_server
 from .raster import router as raster_router
@@ -49,6 +50,7 @@ app.include_router(raster_router)
 app.include_router(vector_router)
 app.include_router(sql_router)
 app.include_router(ml_router)
+app.include_router(datasets_router)
 
 
 class RunRequest(BaseModel):

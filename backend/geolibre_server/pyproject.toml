@@ -19,10 +19,16 @@ dev = [
 # `[dev]`-only install reports a misleadingly green, near-empty run. CI installs
 # this group; run it locally with `pip install -e "backend/geolibre_server[test]"`.
 test = [
-  "geolibre-server[dev,vector,raster,conversion,ml,sedona]",
+  "geolibre-server[dev,vector,raster,conversion,ml,sedona,datasets]",
 ]
 whitebox = [
   "whitebox-workflows>=2.0.2",
+]
+# DuckDB used as a query engine over an external PostgreSQL store, backing the
+# Data Dashboard's /datasets endpoints (attaches Postgres read-only via the
+# DuckDB `postgres` extension). Optional: /datasets/status reports availability.
+datasets = [
+  "duckdb>=1.1.0",
 ]
 conversion = [
   "duckdb>=1.1.0",
