@@ -887,3 +887,105 @@ function sidecarConnectionError(baseUrl: string, error: unknown): Error {
       "Start the sidecar to run processing tools.",
   );
 }
+
+// --- Data Dashboard: DuckDB-over-PostgreSQL dataset endpoints ---------------
+// These back the standalone Data Dashboard. The sidecar uses DuckDB (with the
+// `postgres` extension) as a query engine over an external PostgreSQL store and
+// answers structured chart queries. `connection` is a Postgres DSN; on web the
+// sidecar is configured via GEOLIBRE_DATASETS_PG_URL and ignores any client DSN.
+
+export interface DatasetStatus {
+  available: boolean;
+  message: string;
+  duckdb_version?: string;
+  server_configured?: boolean;
+}
+
+export interface PostgresTableRef {
+  schema: string;
+  table: string;
+}
+
+export interface DatasetColumn {
+  name: string;
+  type: string;
+}
+
+export interface DatasetColumnStat {
+  kind: "numeric" | "categorical";
+  min?: number;
+  max?: number;
+  avg?: number;
+  distinct?: number;
+  values?: unknown[] | null;
+}
+
+export interface TableSchema extends PostgresTableRef {
+  columns: DatasetColumn[];
+  stats: Record<string, DatasetColumnStat>;
+}
+
+export interface ChartFilter {
+  column: string;
+  op: "=" | "!=" | "<" | "<=" | ">" | ">=";
+  value: unknown;
+}
+
+export interface ChartQuery {
+  connection?: string;
+  schema: string;
+  table: string;
+  dimension?: string;
+  measure?: string;
+  aggregation: "count" | "sum" | "avg" | "min" | "max";
+  filters?: ChartFilter[];
+  order_by?: "dimension" | "measure";
+  limit?: number;
+}
+
+export interface ChartQueryResult {
+  columns: string[];
+  rows: Record<string, unknown>[];
+}
+
+export async function fetchDatasetStatus(): Promise<DatasetStatus> {
+  const res = await fetch(`${DEFAULT_SIDECAR_URL}/datasets/status`);
+  if (!res.ok) throw new Error(`Dataset status failed: ${res.status}`);
+  return res.json();
+}
+
+export async function listPostgresTables(
+  connection?: string,
+): Promise<PostgresTableRef[]> {
+  const res = await fetch(`${DEFAULT_SIDECAR_URL}/datasets/tables`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ connection }),
+  });
+  if (!res.ok) throw new Error(`List tables failed: ${res.status}`);
+  return ((await res.json()).tables ?? []) as PostgresTableRef[];
+}
+
+export async function fetchTableSchema(
+  schema: string,
+  table: string,
+  connection?: string,
+): Promise<TableSchema> {
+  const res = await fetch(`${DEFAULT_SIDECAR_URL}/datasets/schema`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ connection, schema, table }),
+  });
+  if (!res.ok) throw new Error(`Table schema failed: ${res.status}`);
+  return res.json();
+}
+
+export async function queryDatasetChart(query: ChartQuery): Promise<ChartQueryResult> {
+  const res = await fetch(`${DEFAULT_SIDECAR_URL}/datasets/query`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(query),
+  });
+  if (!res.ok) throw new Error(`Dataset query failed: ${res.status}`);
+  return res.json();
+}
