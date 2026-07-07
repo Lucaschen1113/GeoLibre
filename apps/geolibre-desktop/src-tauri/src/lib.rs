@@ -1185,6 +1185,12 @@ fn start_geolibre_sidecar_blocking(app: tauri::AppHandle) -> Result<SidecarServe
         // lazy bootstrap, so the extra must be synced into the sidecar env here.
         .arg("--extra")
         .arg("ml")
+        // The Data Dashboard `/datasets` endpoints use DuckDB (with the `postgres`
+        // extension) as a query engine over an external PostgreSQL store. Like
+        // `ml`, this has no lazy bootstrap, so the `datasets` extra (duckdb) must
+        // be synced into the sidecar env here.
+        .arg("--extra")
+        .arg("datasets")
         .arg("uvicorn")
         .arg("geolibre_server.app.main:app")
         .arg("--host")
