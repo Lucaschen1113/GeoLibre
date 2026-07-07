@@ -336,6 +336,21 @@ const DashboardPanel = lazy(() =>
     }),
 );
 
+const DataDashboardPanel = lazy(() =>
+  import("../panels/DataDashboardPanel")
+    .then((module) => ({
+      default: module.DataDashboardPanel,
+    }))
+    .catch((error) => {
+      // Same chunk-load fallback rationale as the dialogs above (keeps the
+      // Recharts `charts` chunk out of boot).
+      console.error("Failed to load DataDashboardPanel", error);
+      const Fallback = (() =>
+        null) as unknown as typeof import("../panels/DataDashboardPanel").DataDashboardPanel;
+      return { default: Fallback };
+    }),
+);
+
 const PythonConsolePanel = lazy(() =>
   import("../panels/PythonConsolePanel")
     .then((module) => ({
@@ -534,6 +549,7 @@ export function DesktopShell({
   }, [activePanelId]);
   const assistantOpen = useAppStore((s) => s.ui.assistantOpen);
   const dashboardOpen = useAppStore((s) => s.ui.dashboardOpen);
+  const dataDashboardOpen = useAppStore((s) => s.ui.dataDashboardOpen);
   const geometryEditLayerId = useSyncExternalStore(
     subscribeGeometryEdit,
     getGeometryEditTargetLayerId,
@@ -1843,6 +1859,13 @@ export function DesktopShell({
         <SectionErrorBoundary label="Dashboard">
           <Suspense fallback={null}>
             <DashboardPanel />
+          </Suspense>
+        </SectionErrorBoundary>
+      ) : null}
+      {dataDashboardOpen ? (
+        <SectionErrorBoundary label="Data dashboard">
+          <Suspense fallback={null}>
+            <DataDashboardPanel />
           </Suspense>
         </SectionErrorBoundary>
       ) : null}

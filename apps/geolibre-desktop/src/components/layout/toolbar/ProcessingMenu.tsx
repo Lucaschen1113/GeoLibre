@@ -54,6 +54,7 @@ export function ProcessingMenu({
   const setNotebookOpen = useAppStore((s) => s.setNotebookOpen);
   const setAssistantOpen = useAppStore((s) => s.setAssistantOpen);
   const setDashboardOpen = useAppStore((s) => s.setDashboardOpen);
+  const setDataDashboardOpen = useAppStore((s) => s.setDataDashboardOpen);
 
   // Whitebox, format Conversion, Raster tools, and AI Segmentation all require
   // the Python sidecar, which cannot run on Android/iOS — hide them on mobile so
@@ -91,6 +92,7 @@ export function ProcessingMenu({
     show("processing.pythonConsole") ||
     show("processing.notebook") ||
     show("processing.dashboard") ||
+    show("processing.dataDashboard") ||
     show("processing.planetaryComputer") ||
     show("processing.earthEngine");
 
@@ -532,6 +534,11 @@ export function ProcessingMenu({
         {show("processing.dashboard") && (
           <DropdownMenuItem onSelect={() => setDashboardOpen(true)}>
             {t("toolbar.command.dashboard")}
+          </DropdownMenuItem>
+        )}
+        {show("processing.dataDashboard") && (
+          <DropdownMenuItem onSelect={() => setDataDashboardOpen(true)}>
+            {t("toolbar.command.dataDashboard")}
           </DropdownMenuItem>
         )}
         {show("processing.planetaryComputer") && (
